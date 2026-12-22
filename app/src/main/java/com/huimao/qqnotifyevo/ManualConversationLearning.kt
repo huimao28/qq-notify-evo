@@ -20,6 +20,9 @@ object ManualConversationLearning {
         private set
     var busy by mutableStateOf(false)
         private set
+    @Volatile
+    var lastCallbackSchema: String = "尚未收到回调"
+        private set
     private val requests = LearningRequestGate()
     private val automatic = AutoLearningPolicy()
 
@@ -36,7 +39,8 @@ object ManualConversationLearning {
 
     fun considerAutomatic(context: Context, conv: Conversation) {
         if (!CurrentUserScope.accepts(conv) ||
-            (conv.type != ConversationType.DIRECT && conv.type != ConversationType.GROUP)
+            (conv.type != ConversationType.DIRECT && conv.type != ConversationType.GROUP) ||
+            ConversationShortcuts.hasLearnedDirectRoute(context, conv)
         ) {
             InMemoryDiagnostics.record(conv.sourceUserId, DiagnosticStage.AUTO_LEARN_SKIP)
             return
@@ -125,6 +129,10 @@ object ManualConversationLearning {
                         status = "回调对应的通知已失效；下一条新通知可重试"
                         if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT)
                     } else {
+                        lastCallbackSchema = ConversationShortcuts.describeIntentSchema(intent)
+                        val verbatimIntent = ConversationShortcuts.validateAndCopyCallbackIntent(
+                            activity, intent, conv.sourceApp
+                        )
                         val route = try {
                             val callbackComponent = intent?.component
                                 ?.takeIf { it.packageName == conv.sourceApp.packageName }
@@ -141,34 +149,43 @@ object ManualConversationLearning {
                         } catch (_: RuntimeException) {
                             null
                         }
-                        if (route == null) {
+                        if (verbatimIntent == null && route == null) {
                             status = if (auto) {
-                                "回调未包含公开会话标识；将通过气泡跳转页打开"
+                                "回调未包含可直达的公开入口；本次不创建气泡"
                             } else {
-                                "回调未提供 uin / key_peerId；未绑定直达路由，气泡仍可跳转"
+                                "回调未提供可直达的公开入口（已记录脱敏结构，可在诊断中心查看）"
                             }
                             if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_MISSING_ROUTE)
                         } else {
                             val supersededId = conv.conversationStableId
-                            conv.learnedRoute = route
-                            conv.conversationStableId = ConversationIdentityStore.bindLearnedRoute(
-                                activity, conv, route
-                            )
-                            conv.conversationIdentityKind = ConversationIdentityStore.Kind.STABLE
+                            if (route != null) {
+                                conv.learnedRoute = route
+                                conv.conversationStableId = ConversationIdentityStore.bindLearnedRoute(
+                                    activity, conv, route
+                                )
+                                conv.conversationIdentityKind = ConversationIdentityStore.Kind.STABLE
+                            }
+                            if (verbatimIntent != null) {
+                                ConversationShortcuts.putLearnedIntent(
+                                    ConversationShortcuts.shortcutId(conv),
+                                    conv.sourceApp,
+                                    verbatimIntent,
+                                )
+                            }
                             conv.shortcutPushed = false
                             if (supersededId != conv.conversationStableId) {
                                 ConversationShortcuts.retireSupersededShortcut(activity, supersededId)
                             }
-                            conv.learningStatus = "已学习并绑定稳定会话身份；正在刷新 shortcut"
+                            conv.learningStatus = "已学习完整直达入口并绑定稳定会话身份"
+                            status = conv.learningStatus
+                            ConversationShortcuts.publish(activity, conv)
+                            if (!ConversationShortcuts.isTargetPublished(activity, conv)) {
+                                conv.shortcutPushed = false
+                                conv.learningStatus = "稳定身份已保存；shortcut 暂未发布，本次使用普通消息通知"
+                            }
+                            QqListenerService.repostConversation(activity, conv, silent = true)
                             status = conv.learningStatus
                             if (auto) {
-                                ConversationShortcuts.publish(activity, conv)
-                                if (!ConversationShortcuts.isTargetPublished(activity, conv)) {
-                                    conv.shortcutPushed = false
-                                    conv.learningStatus = "稳定身份已保存；shortcut 暂未发布，本次使用普通消息通知"
-                                }
-                                QqListenerService.repostConversation(activity, conv, silent = true)
-                                status = conv.learningStatus
                                 InMemoryDiagnostics.record(conv.sourceUserId, DiagnosticStage.AUTO_LEARN_SUCCESS)
                             }
                         }
@@ -208,6 +225,7 @@ object ManualConversationLearning {
     fun forget(context: Context, repostNotifications: Boolean = true) {
         requests.cancel()
         busy = false
+        ConversationShortcuts.clearLearnedIntents()
         ConversationStore.allForUser(CurrentUserScope.id())
             .filter(CurrentUserScope::accepts)
             .forEach {

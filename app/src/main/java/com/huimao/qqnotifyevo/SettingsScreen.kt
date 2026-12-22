@@ -119,6 +119,7 @@ private data class SettingsUiState(
     val androidAutoCompatMode: String,
     val keepAliveEnabled: Boolean,
     val directChatEnabled: Boolean,
+    val bubblePreferTrampoline: Boolean,
     val avatarCacheEnabled: Boolean,
     val avatarCacheSummary: String,
     val circularAvatarEnabled: Boolean,
@@ -144,6 +145,7 @@ private data class SettingsActions(
     val openBatteryOptimization: () -> Unit = {},
     val openAppDetails: () -> Unit = {},
     val setDirectChatEnabled: (Boolean) -> Unit = {},
+    val setBubblePreferTrampoline: (Boolean) -> Unit = {},
     val setAvatarCacheEnabled: (Boolean) -> Unit = {},
     val clearAvatarCache: () -> Unit = {},
     val setCircularAvatarEnabled: (Boolean) -> Unit = {},
@@ -415,6 +417,7 @@ fun SettingsCategoryScreen(
     var androidAutoCompatMode by remember { mutableStateOf(Prefs.androidAutoCompatMode(context)) }
     var keepAliveEnabled by remember { mutableStateOf(Prefs.isKeepAliveEnabled(context)) }
     var directChatEnabled by remember { mutableStateOf(Prefs.isDirectChatEnabled(context)) }
+    var bubblePreferTrampoline by remember { mutableStateOf(Prefs.isBubblePreferTrampoline(context)) }
     var avatarCacheEnabled by remember { mutableStateOf(Prefs.isAvatarCacheEnabled(context)) }
     var avatarCacheStats by remember { mutableStateOf(AvatarDiskCache.stats(context)) }
     var circularAvatarEnabled by remember { mutableStateOf(Prefs.isCircularAvatarEnabled(context)) }
@@ -475,6 +478,7 @@ fun SettingsCategoryScreen(
         androidAutoCompatMode = androidAutoCompatMode,
         keepAliveEnabled = keepAliveEnabled,
         directChatEnabled = directChatEnabled,
+        bubblePreferTrampoline = bubblePreferTrampoline,
         avatarCacheEnabled = avatarCacheEnabled,
         avatarCacheSummary = "已缓存 ${avatarCacheStats.diskCount} 个头像（约 ${avatarCacheStats.diskBytes / 1024} KB）",
         circularAvatarEnabled = circularAvatarEnabled,
@@ -558,6 +562,11 @@ fun SettingsCategoryScreen(
                 ).setEnabled(false)
                 directChatEnabled = false
             }
+        },
+        setBubblePreferTrampoline = { prefer ->
+            bubblePreferTrampoline = prefer
+            Prefs.setBubblePreferTrampoline(context, prefer)
+            repostConversations()
         },
         setAvatarCacheEnabled = {
             avatarCacheEnabled = it
@@ -1160,7 +1169,14 @@ private fun DirectChatSection(state: SettingsUiState, actions: SettingsActions) 
             checked = state.directChatEnabled,
             onCheckedChange = actions.setDirectChatEnabled,
         )
-        SettingsFootnote("若当前 QQ / TIM 版本的回调未返回公开会话标识，气泡仍会通过内置跳转页转发原通知入口。是否嵌入悬浮气泡窗口由 Android、系统桌面与 QQ / TIM 版本共同决定。")
+        SettingsSwitchTile(
+            title = "兼容模式：通过原通知入口打开",
+            description = "开启后气泡直接转发 QQ / TIM 原始 contentIntent，不依赖重建参数（适合新版 NT QQ 气泡页空白时排查与兼容）",
+            checked = state.bubblePreferTrampoline,
+            shape = settingsGroupItemShape(0, 1),
+            onCheckedChange = actions.setBubblePreferTrampoline,
+        )
+        SettingsFootnote("如在直达模式下出现气泡页空白，可开启上方“兼容模式”，并前往「诊断中心」复制脱敏报告中的「最近学习回调结构（脱敏）」反馈。")
     }
 }
 

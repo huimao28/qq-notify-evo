@@ -126,8 +126,16 @@ object Prefs {
     }
 
     fun isBubbleEnabled(context: Context): Boolean = isDirectChatEnabled(context)
-    fun isLauncherControlEnabled(context: Context): Boolean = isDirectChatEnabled(context)
+    fun isLauncherControlEnabled(context: Context): Boolean =
+        isDirectChatEnabled(context) && !isBubblePreferTrampoline(context)
     fun isAutoLearningEnabled(context: Context): Boolean = isDirectChatEnabled(context)
+
+    private const val KEY_BUBBLE_PREFER_TRAMPOLINE = "bubble_prefer_trampoline"
+    fun isBubblePreferTrampoline(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BUBBLE_PREFER_TRAMPOLINE, false)
+    fun setBubblePreferTrampoline(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BUBBLE_PREFER_TRAMPOLINE, value).apply()
+    }
 
     fun iconChoice(context: Context): String =
         prefs(context).getString(KEY_ICON, ICON_AUTO) ?: ICON_AUTO

@@ -9,18 +9,32 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.LocusId
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 
 /** Publishes stable long-lived Android conversation shortcuts for QQ/TIM conversations. */
 object ConversationShortcuts {
     private const val TAG = "QNE.Shortcuts"
     private const val MATCH_OWN_SHORTCUTS = ShortcutManager.FLAG_MATCH_DYNAMIC or
         ShortcutManager.FLAG_MATCH_CACHED or ShortcutManager.FLAG_MATCH_PINNED
+
+    private data class CachedVerbatimRoute(
+        val sourceApp: QqSourceApp,
+        val intent: Intent,
+        val generation: Long,
+    )
+
+    // Process-memory only: verbatim validated copies of QQ/TIM callback intents, keyed by stableId.
+    // Preserves full QQ/TIM Bundle, flags, action, data, and categories without stripping extras.
+    private val verbatimRoutes = ConcurrentHashMap<String, CachedVerbatimRoute>()
+    private val pushedGenerations = ConcurrentHashMap<String, Long>()
+    private var generationCounter = 0L
 
     fun shortcutId(conv: Conversation): String = conv.conversationStableId.ifEmpty {
         "conv_pending_${conv.sourceUserId}_${conv.nid}"
@@ -45,6 +59,58 @@ object ConversationShortcuts {
 
     internal fun launcherIsUsable(context: Context, sourceApp: QqSourceApp): Boolean =
         activityIsUsable(context, launcherComponent(sourceApp))
+
+    /**
+     * Validates a QQ/TIM OnFinished callback Intent and returns a verbatim copy bound to the
+     * verified exported Activity component (preserving all flags, categories, data, and extras).
+     */
+    internal fun validateAndCopyCallbackIntent(
+        context: Context,
+        intent: Intent?,
+        sourceApp: QqSourceApp,
+    ): Intent? {
+        val source = intent ?: return null
+        val component = source.component ?: return null
+        if (component.packageName != sourceApp.packageName) return null
+        val info = try {
+            context.packageManager.getActivityInfo(component, 0)
+        } catch (_: PackageManager.NameNotFoundException) {
+            return null
+        } catch (_: SecurityException) {
+            return null
+        } catch (_: RuntimeException) {
+            return null
+        }
+        val access = ShortcutTargetCore.LauncherAccess(
+            exported = info.exported,
+            activityEnabled = info.enabled,
+            applicationEnabled = info.applicationInfo.enabled,
+            permission = info.permission,
+        )
+        if (!access.usable) return null
+        return Intent(source).setComponent(ComponentName(info.packageName, info.name))
+    }
+
+    internal fun putLearnedIntent(stableId: String, sourceApp: QqSourceApp, validatedIntent: Intent) {
+        if (stableId.isBlank()) return
+        val gen = synchronized(this) { ++generationCounter }
+        verbatimRoutes[stableId] = CachedVerbatimRoute(sourceApp, Intent(validatedIntent), gen)
+    }
+
+    internal fun getLearnedIntent(context: Context, conv: Conversation): Intent? {
+        val id = shortcutId(conv)
+        val cached = verbatimRoutes[id] ?: return null
+        if (cached.sourceApp != conv.sourceApp) return null
+        return validateAndCopyCallbackIntent(context, cached.intent, conv.sourceApp)
+    }
+
+    internal fun hasLearnedDirectRoute(context: Context, conv: Conversation): Boolean =
+        getLearnedIntent(context, conv) != null
+
+    internal fun clearLearnedIntents() {
+        verbatimRoutes.clear()
+        pushedGenerations.clear()
+    }
 
     internal fun resolvedComponent(context: Context, route: LearnedQqRoute): ComponentName? {
         val preferred = route.targetClass?.let { ComponentName(route.sourceApp.packageName, it) }
@@ -74,62 +140,62 @@ object ConversationShortcuts {
         return ShortcutTargetCore.filterPersistableExtras(raw)
     }
 
-    /** Restores only from entries owned and returned by this app's ShortcutManager. */
-    private fun restoreLearnedRoute(sm: ShortcutManager, conv: Conversation) {
-        if (conv.learnedRoute != null || conv.conversationStableId.isBlank()) return
-        val own = try {
-            sm.getShortcuts(MATCH_OWN_SHORTCUTS)
-        } catch (_: RuntimeException) {
-            return
+    /**
+     * Builds a strictly privacy-safe structural summary of a callback Intent:
+     * component class, action, hasData, flags, and extra key:TypeName pairs ONLY.
+     * Raw extra values, UINs, titles, and data URIs are NEVER included.
+     */
+    internal fun describeIntentSchema(intent: Intent?): String {
+        if (intent == null) return "intent=null"
+        val comp = intent.component?.shortClassName ?: "null"
+        val action = intent.action ?: "null"
+        val hasData = !intent.dataString.isNullOrEmpty()
+        val flags = "0x" + Integer.toHexString(intent.flags)
+        val extras = intent.extras ?: return "comp=$comp action=$action hasData=$hasData flags=$flags extras=none"
+        val keys = try {
+            extras.keySet()?.sorted().orEmpty()
+        } catch (e: RuntimeException) {
+            return "comp=$comp action=$action hasData=$hasData flags=$flags unparcelError=${e.javaClass.simpleName}"
         }
-        val records = own.map { shortcut ->
-            val intent = shortcut.intent
-            ShortcutTargetCore.OwnShortcut(
-                id = shortcut.id,
-                componentPackage = intent?.component?.packageName,
-                componentClass = intent?.component?.className,
-                action = intent?.action,
-                dataUri = intent?.dataString,
-                extras = extractPrimitiveExtras(intent?.extras),
-            )
+        val fields = keys.take(40).map { key ->
+            val typeName = try {
+                @Suppress("DEPRECATION")
+                val value = extras.get(key)
+                when (value) {
+                    null -> "null"
+                    is Bundle -> {
+                        val sub = try {
+                            value.keySet()?.sorted()?.take(10)?.joinToString(",").orEmpty()
+                        } catch (e: RuntimeException) {
+                            "err:${e.javaClass.simpleName}"
+                        }
+                        "Bundle($sub)"
+                    }
+                    else -> value.javaClass.simpleName
+                }
+            } catch (e: RuntimeException) {
+                "err:${e.javaClass.simpleName}"
+            }
+            "$key:$typeName"
         }
-        ShortcutTargetCore.restorableRoute(shortcutId(conv), conv.sourceApp, records)?.let { restored ->
-            conv.learnedRoute = restored
-            conv.autoLearningConsidered = true
-            conv.learningStatus = "已从本机系统 Shortcut 恢复直达会话"
-        }
+        return "comp=$comp action=$action hasData=$hasData flags=$flags extras=[${fields.joinToString(", ")}]"
     }
 
-    private fun targetIntent(context: Context, conv: Conversation, sm: ShortcutManager? = null): Intent? {
+    private fun targetIntent(context: Context, conv: Conversation): Intent? {
         if (!CurrentUserScope.accepts(conv) || conv.contentIntent == null) return null
         val directEnabled = Prefs.isLauncherControlEnabled(context) && Prefs.isDirectChatEnabled(context)
-        if (directEnabled) sm?.let { restoreLearnedRoute(it, conv) }
-        val learned = conv.learnedRoute
-        val targetComponent = learned?.let { resolvedComponent(context, it) }
-        return if (ShortcutTargetCore.kind(
-                learned,
-                directEnabled,
-                targetComponent != null,
-            ) == ShortcutTargetCore.Kind.DIRECT
-        ) {
-            directIntent(requireNotNull(learned), requireNotNull(targetComponent))
-        } else {
-            trampolineIntent(context, conv)
+        if (directEnabled) {
+            getLearnedIntent(context, conv)?.let { return it }
         }
+        return trampolineIntent(context, conv)
     }
 
     internal fun directIntent(context: Context, route: LearnedQqRoute): Intent? {
         val component = resolvedComponent(context, route) ?: return null
-        return directIntent(route, component)
-    }
-
-    private fun directIntent(route: LearnedQqRoute, component: ComponentName): Intent {
         val action = route.action?.takeIf { it.isNotBlank() } ?: Intent.ACTION_MAIN
         return Intent(action).apply {
             setComponent(component)
-            if (action == Intent.ACTION_MAIN) {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-            }
+            if (action == Intent.ACTION_MAIN) addCategory(Intent.CATEGORY_LAUNCHER)
             route.dataUri?.takeIf { it.isNotBlank() }?.let { data = Uri.parse(it) }
             for ((key, value) in route.extras) {
                 when (value) {
@@ -141,43 +207,20 @@ object ConversationShortcuts {
                     is Float -> putExtra(key, value)
                 }
             }
-            if (!hasExtra(ShortcutTargetCore.EXTRA_UIN) && route.uin.isNotEmpty()) {
-                putExtra(ShortcutTargetCore.EXTRA_UIN, route.uin)
-            }
-            if (!hasExtra(ShortcutTargetCore.EXTRA_UIN_TYPE) && route.uinType != null) {
-                putExtra(ShortcutTargetCore.EXTRA_UIN_TYPE, route.uinType)
-            }
-            if (!hasExtra(ShortcutTargetCore.EXTRA_PEER_ID) && !route.peerId.isNullOrEmpty()) {
-                putExtra(ShortcutTargetCore.EXTRA_PEER_ID, route.peerId)
-            }
-            if (!hasExtra(ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT) && route.uin.isNotEmpty()) {
-                putExtra(ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT, true)
-            }
             putExtra(ShortcutTargetCore.EXTRA_ROUTE_VERSION, ShortcutTargetCore.ROUTE_VERSION)
         }
     }
-
-    private fun targetOf(intent: Intent?): ShortcutTargetCore.Target? = intent?.let {
-        ShortcutTargetCore.Target(
-            componentPackage = it.component?.packageName ?: return null,
-            componentClass = it.component?.className ?: return null,
-            action = it.action.orEmpty(),
-            dataUri = it.dataString,
-            categories = it.categories ?: emptySet(),
-            extras = extractPrimitiveExtras(it.extras),
-        )
-    }
-
-    private fun sameTarget(actual: Intent?, expected: Intent): Boolean =
-        ShortcutTargetCore.sameTarget(targetOf(actual), requireNotNull(targetOf(expected)))
 
     fun isTargetPublished(context: Context, conv: Conversation): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         return try {
             val sm = context.getSystemService(ShortcutManager::class.java) ?: return false
-            val target = targetIntent(context, conv, sm) ?: return false
-            sm.getShortcuts(MATCH_OWN_SHORTCUTS)
-                .any { it.id == shortcutId(conv) && sameTarget(it.intent, target) }
+            val id = shortcutId(conv)
+            val published = sm.getShortcuts(MATCH_OWN_SHORTCUTS).any { it.id == id }
+            if (!published) return false
+            if (Prefs.isBubblePreferTrampoline(context)) return true
+            val cached = verbatimRoutes[id] ?: return false
+            cached.sourceApp == conv.sourceApp && pushedGenerations[id] == cached.generation
         } catch (_: RuntimeException) {
             false
         }
@@ -192,10 +235,15 @@ object ConversationShortcuts {
                 conv.shortcutPushed = false
                 return false
             }
-            val launch = targetIntent(context, conv, sm) ?: return false
-            val already = sm.getShortcuts(MATCH_OWN_SHORTCUTS)
-                .any { it.id == id && sameTarget(it.intent, launch) }
-            if (already) {
+            val launch = targetIntent(context, conv) ?: return false
+            val cached = verbatimRoutes[id]?.takeIf { it.sourceApp == conv.sourceApp }
+            val alreadyCurrent = if (cached != null && Prefs.isLauncherControlEnabled(context)) {
+                pushedGenerations[id] == cached.generation &&
+                    sm.getShortcuts(MATCH_OWN_SHORTCUTS).any { it.id == id }
+            } else {
+                conv.shortcutPushed && sm.getShortcuts(MATCH_OWN_SHORTCUTS).any { it.id == id }
+            }
+            if (alreadyCurrent) {
                 conv.shortcutPushed = true
                 return true
             }
@@ -222,7 +270,12 @@ object ConversationShortcuts {
                 .apply { avatar?.let { setIcon(it) } }
                 .build()
             sm.pushDynamicShortcut(shortcut)
-            conv.shortcutPushed = isTargetPublished(context, conv)
+            if (cached != null && Prefs.isLauncherControlEnabled(context)) {
+                pushedGenerations[id] = cached.generation
+            } else {
+                pushedGenerations.remove(id)
+            }
+            conv.shortcutPushed = sm.getShortcuts(MATCH_OWN_SHORTCUTS).any { it.id == id }
             conv.shortcutPushed
         } catch (_: RuntimeException) {
             conv.shortcutPushed = false
@@ -240,6 +293,8 @@ object ConversationShortcuts {
 
     fun retireSupersededShortcut(context: Context, id: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || id.isBlank()) return
+        verbatimRoutes.remove(id)
+        pushedGenerations.remove(id)
         try {
             val sm = context.getSystemService(ShortcutManager::class.java) ?: return
             sm.removeDynamicShortcuts(listOf(id))

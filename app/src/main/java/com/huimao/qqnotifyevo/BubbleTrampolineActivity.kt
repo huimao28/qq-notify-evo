@@ -6,6 +6,7 @@ package com.huimao.qqnotifyevo
 
 import android.app.Activity
 import android.app.ActivityOptions
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -112,6 +113,12 @@ class BubbleTrampolineActivity : Activity() {
             finish()
             return
         }
+        val verbatim = if (Prefs.isLauncherControlEnabled(this)) {
+            ConversationShortcuts.getLearnedIntent(this, conv)
+        } else null
+        if (verbatim != null && launchIntent(verbatim)) {
+            return
+        }
         val learned = conv.learnedRoute
         if (Prefs.isLauncherControlEnabled(this) && learned != null && launchLearnedRoute(learned)) {
             return
@@ -134,15 +141,17 @@ class BubbleTrampolineActivity : Activity() {
         }
     }
 
+    private fun launchIntent(launch: Intent): Boolean = try {
+        startActivity(launch)
+        forwarded = true
+        true
+    } catch (_: RuntimeException) {
+        false
+    }
+
     private fun launchLearnedRoute(route: LearnedQqRoute): Boolean {
         val launch = ConversationShortcuts.directIntent(this, route) ?: return false
-        return try {
-            startActivity(launch)
-            forwarded = true
-            true
-        } catch (_: RuntimeException) {
-            false
-        }
+        return launchIntent(launch)
     }
 
     override fun onDestroy() {
