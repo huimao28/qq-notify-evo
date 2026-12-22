@@ -1,0 +1,24 @@
+QQ Notify Evolution (QNE)
+Copyright (C) 2026 huimao28 and QQ Notify Evolution contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, version 3 only (GPL-3.0-only).
+
+The complete license is in LICENSE. Source code is available at:
+https://github.com/huimao28/qq-notify-evo
+
+This project builds on the GPL-3.0-only architecture of WeChat Notify Evolution
+(https://github.com/huimao28/wechat-notify-evo), Copyright (C) 2025-2026
+huimao28 and WeChat Notify Evolution contributors.
+
+Clean-room QQ / TIM notification handling
+-----------------------------------------
+The QQ and TIM notification parser, avatar disk cache, channel mapping, and
+original vector iconography in this repository are independently implemented
+using public Android APIs and public notification formats. No source code or
+artwork from AGPL-licensed QQ-Notify-Evolution or Tencent proprietary APKs is
+copied into this repository.
+
+See THIRD_PARTY_NOTICES.md for dependencies, research references, and trademark
+boundaries.
