@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="ic_launcher_background">#171C1A</color>
     <color name="qq_blue">#12B7F5</color>
     <color name="tim_blue">#0084FF</color>
 </resources>
