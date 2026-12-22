@@ -29,12 +29,20 @@ enum class ConversationType {
 /**
  * Learned public routing payload captured transiently from QQ/TIM's own contentIntent
  * completion callback. Never written to logs, SharedPreferences, or diagnostic reports.
+ *
+ * Preserves all ShortcutInfo-persistable primitive extras (such as NT QQ's key_chat_type,
+ * key_peerId, uin, uintype, uinname, key_chat_name, open_chatfragment, fragment_id, etc.)
+ * so QQ/TIM loads the actual conversation messages and title inside the bubble window.
  */
 data class LearnedQqRoute(
     val sourceApp: QqSourceApp,
     val uin: String,
     val uinType: Int? = null,
     val peerId: String? = null,
+    val targetClass: String? = null,
+    val action: String? = null,
+    val dataUri: String? = null,
+    val extras: Map<String, Any> = emptyMap(),
 ) {
     val stableIdentityKey: String
         get() = buildString {
@@ -43,6 +51,12 @@ data class LearnedQqRoute(
             append(uin)
             if (uinType != null) append("|type:").append(uinType)
             if (!peerId.isNullOrEmpty()) append("|peer:").append(peerId)
+            val chatType = extras[ShortcutTargetCore.EXTRA_CHAT_TYPE]
+            if (chatType != null) append("|chatType:").append(chatType)
+            val peerUid = extras[ShortcutTargetCore.EXTRA_PEER_UID]
+                ?: extras[ShortcutTargetCore.EXTRA_UID]
+            if (peerUid != null) append("|uid:").append(peerUid)
+            if (!dataUri.isNullOrEmpty()) append("|uri:").append(dataUri)
         }
 }
 

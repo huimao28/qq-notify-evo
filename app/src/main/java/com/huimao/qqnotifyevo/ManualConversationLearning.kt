@@ -126,13 +126,17 @@ object ManualConversationLearning {
                         if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT)
                     } else {
                         val route = try {
-                            val extras = intent?.extras
-                            @Suppress("DEPRECATION")
+                            val callbackComponent = intent?.component
+                                ?.takeIf { it.packageName == conv.sourceApp.packageName }
+                                ?.className
+                            val primitiveExtras = ConversationShortcuts.extractPrimitiveExtras(intent?.extras)
                             ShortcutTargetCore.extractRoute(
                                 sourceApp = conv.sourceApp,
-                                rawUin = extras?.get(ShortcutTargetCore.EXTRA_UIN),
-                                rawUinType = extras?.get(ShortcutTargetCore.EXTRA_UIN_TYPE),
-                                rawPeerId = extras?.get(ShortcutTargetCore.EXTRA_PEER_ID),
+                                rawExtras = primitiveExtras,
+                                targetClass = callbackComponent,
+                                action = intent?.action,
+                                dataUri = intent?.dataString,
+                                fallbackTitle = conv.title,
                             )
                         } catch (_: RuntimeException) {
                             null

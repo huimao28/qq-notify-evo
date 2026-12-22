@@ -11,7 +11,9 @@ import android.content.Intent
 import android.content.LocusId
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
+import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 
 /** Publishes stable long-lived Android conversation shortcuts for QQ/TIM conversations. */
@@ -27,9 +29,9 @@ object ConversationShortcuts {
     internal fun launcherComponent(sourceApp: QqSourceApp) =
         ComponentName(sourceApp.packageName, sourceApp.launcherClass)
 
-    internal fun launcherIsUsable(context: Context, sourceApp: QqSourceApp): Boolean {
+    internal fun activityIsUsable(context: Context, component: ComponentName): Boolean {
         val info = try {
-            context.packageManager.getActivityInfo(launcherComponent(sourceApp), 0)
+            context.packageManager.getActivityInfo(component, 0)
         } catch (_: Exception) {
             null
         } ?: return false
@@ -39,6 +41,37 @@ object ConversationShortcuts {
             applicationEnabled = info.applicationInfo.enabled,
             permission = info.permission,
         ).usable
+    }
+
+    internal fun launcherIsUsable(context: Context, sourceApp: QqSourceApp): Boolean =
+        activityIsUsable(context, launcherComponent(sourceApp))
+
+    internal fun resolvedComponent(context: Context, route: LearnedQqRoute): ComponentName? {
+        val preferred = route.targetClass?.let { ComponentName(route.sourceApp.packageName, it) }
+        if (preferred != null && activityIsUsable(context, preferred)) return preferred
+        val fallback = launcherComponent(route.sourceApp)
+        return fallback.takeIf { activityIsUsable(context, it) }
+    }
+
+    /** Safely reads only primitive extras from a Bundle without crashing on foreign Parcelables. */
+    internal fun extractPrimitiveExtras(bundle: Bundle?): Map<String, Any> {
+        if (bundle == null) return emptyMap()
+        val keys = try {
+            bundle.keySet()?.toList().orEmpty()
+        } catch (_: RuntimeException) {
+            return emptyMap()
+        }
+        val raw = linkedMapOf<String, Any?>()
+        for (key in keys) {
+            val value = try {
+                @Suppress("DEPRECATION")
+                bundle.get(key)
+            } catch (_: RuntimeException) {
+                null
+            }
+            if (value != null) raw[key] = value
+        }
+        return ShortcutTargetCore.filterPersistableExtras(raw)
     }
 
     /** Restores only from entries owned and returned by this app's ShortcutManager. */
@@ -55,23 +88,9 @@ object ConversationShortcuts {
                 id = shortcut.id,
                 componentPackage = intent?.component?.packageName,
                 componentClass = intent?.component?.className,
-                uin = try {
-                    intent?.getStringExtra(ShortcutTargetCore.EXTRA_UIN)
-                } catch (_: RuntimeException) {
-                    null
-                },
-                uinType = if (intent?.hasExtra(ShortcutTargetCore.EXTRA_UIN_TYPE) == true) {
-                    try {
-                        intent.getIntExtra(ShortcutTargetCore.EXTRA_UIN_TYPE, -1).takeIf { it >= 0 }
-                    } catch (_: RuntimeException) {
-                        null
-                    }
-                } else null,
-                peerId = try {
-                    intent?.getStringExtra(ShortcutTargetCore.EXTRA_PEER_ID)
-                } catch (_: RuntimeException) {
-                    null
-                },
+                action = intent?.action,
+                dataUri = intent?.dataString,
+                extras = extractPrimitiveExtras(intent?.extras),
             )
         }
         ShortcutTargetCore.restorableRoute(shortcutId(conv), conv.sourceApp, records)?.let { restored ->
@@ -85,69 +104,67 @@ object ConversationShortcuts {
         if (!CurrentUserScope.accepts(conv) || conv.contentIntent == null) return null
         val directEnabled = Prefs.isLauncherControlEnabled(context) && Prefs.isDirectChatEnabled(context)
         if (directEnabled) sm?.let { restoreLearnedRoute(it, conv) }
+        val learned = conv.learnedRoute
+        val targetComponent = learned?.let { resolvedComponent(context, it) }
         return if (ShortcutTargetCore.kind(
-                conv.learnedRoute,
+                learned,
                 directEnabled,
-                launcherIsUsable(context, conv.sourceApp),
+                targetComponent != null,
             ) == ShortcutTargetCore.Kind.DIRECT
         ) {
-            directIntent(requireNotNull(conv.learnedRoute))
+            directIntent(requireNotNull(learned), requireNotNull(targetComponent))
         } else {
             trampolineIntent(context, conv)
         }
     }
 
-    internal fun directIntent(route: LearnedQqRoute): Intent = Intent(Intent.ACTION_MAIN)
-        .setComponent(launcherComponent(route.sourceApp))
-        .addCategory(Intent.CATEGORY_LAUNCHER)
-        .putExtra(ShortcutTargetCore.EXTRA_UIN, route.uin)
-        .putExtra(ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT, true)
-        .apply {
-            route.uinType?.let { putExtra(ShortcutTargetCore.EXTRA_UIN_TYPE, it) }
-            route.peerId?.let { putExtra(ShortcutTargetCore.EXTRA_PEER_ID, it) }
+    internal fun directIntent(context: Context, route: LearnedQqRoute): Intent? {
+        val component = resolvedComponent(context, route) ?: return null
+        return directIntent(route, component)
+    }
+
+    private fun directIntent(route: LearnedQqRoute, component: ComponentName): Intent {
+        val action = route.action?.takeIf { it.isNotBlank() } ?: Intent.ACTION_MAIN
+        return Intent(action).apply {
+            setComponent(component)
+            if (action == Intent.ACTION_MAIN) {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            route.dataUri?.takeIf { it.isNotBlank() }?.let { data = Uri.parse(it) }
+            for ((key, value) in route.extras) {
+                when (value) {
+                    is String -> putExtra(key, value)
+                    is Int -> putExtra(key, value)
+                    is Long -> putExtra(key, value)
+                    is Boolean -> putExtra(key, value)
+                    is Double -> putExtra(key, value)
+                    is Float -> putExtra(key, value)
+                }
+            }
+            if (!hasExtra(ShortcutTargetCore.EXTRA_UIN) && route.uin.isNotEmpty()) {
+                putExtra(ShortcutTargetCore.EXTRA_UIN, route.uin)
+            }
+            if (!hasExtra(ShortcutTargetCore.EXTRA_UIN_TYPE) && route.uinType != null) {
+                putExtra(ShortcutTargetCore.EXTRA_UIN_TYPE, route.uinType)
+            }
+            if (!hasExtra(ShortcutTargetCore.EXTRA_PEER_ID) && !route.peerId.isNullOrEmpty()) {
+                putExtra(ShortcutTargetCore.EXTRA_PEER_ID, route.peerId)
+            }
+            if (!hasExtra(ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT) && route.uin.isNotEmpty()) {
+                putExtra(ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT, true)
+            }
+            putExtra(ShortcutTargetCore.EXTRA_ROUTE_VERSION, ShortcutTargetCore.ROUTE_VERSION)
         }
+    }
 
     private fun targetOf(intent: Intent?): ShortcutTargetCore.Target? = intent?.let {
         ShortcutTargetCore.Target(
             componentPackage = it.component?.packageName ?: return null,
             componentClass = it.component?.className ?: return null,
             action = it.action.orEmpty(),
+            dataUri = it.dataString,
             categories = it.categories ?: emptySet(),
-            uin = try {
-                it.getStringExtra(ShortcutTargetCore.EXTRA_UIN)
-            } catch (_: RuntimeException) {
-                null
-            },
-            uinType = if (it.hasExtra(ShortcutTargetCore.EXTRA_UIN_TYPE)) {
-                try {
-                    it.getIntExtra(ShortcutTargetCore.EXTRA_UIN_TYPE, -1).takeIf { v -> v >= 0 }
-                } catch (_: RuntimeException) {
-                    null
-                }
-            } else null,
-            openChatFragment = if (it.hasExtra(ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT)) {
-                try {
-                    it.getBooleanExtra(ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT, false)
-                } catch (_: RuntimeException) {
-                    null
-                }
-            } else null,
-            peerId = try {
-                it.getStringExtra(ShortcutTargetCore.EXTRA_PEER_ID)
-            } catch (_: RuntimeException) {
-                null
-            },
-            snapshot = try {
-                it.getStringExtra("snapshot")
-            } catch (_: RuntimeException) {
-                null
-            },
-            nid = if (it.hasExtra(BubbleTrampolineActivity.EXTRA_NID)) {
-                it.getIntExtra(BubbleTrampolineActivity.EXTRA_NID, -1)
-            } else null,
-            sourceUserId = if (it.hasExtra(BubbleTrampolineActivity.EXTRA_SOURCE_USER_ID)) {
-                it.getIntExtra(BubbleTrampolineActivity.EXTRA_SOURCE_USER_ID, -1)
-            } else null,
+            extras = extractPrimitiveExtras(it.extras),
         )
     }
 

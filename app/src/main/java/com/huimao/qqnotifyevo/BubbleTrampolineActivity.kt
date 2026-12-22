@@ -135,9 +135,9 @@ class BubbleTrampolineActivity : Activity() {
     }
 
     private fun launchLearnedRoute(route: LearnedQqRoute): Boolean {
-        if (!ConversationShortcuts.launcherIsUsable(this, route.sourceApp)) return false
+        val launch = ConversationShortcuts.directIntent(this, route) ?: return false
         return try {
-            startActivity(ConversationShortcuts.directIntent(route))
+            startActivity(launch)
             forwarded = true
             true
         } catch (_: RuntimeException) {

@@ -250,15 +250,55 @@ class QqNotificationParserTest {
 
     @Test
     fun shortcutTargetCoreExtractsAndRestoresQqRoute() {
-        val route = ShortcutTargetCore.extractRoute(QqSourceApp.QQ, "12345678", 0, "u_peer_1")
+        val route = ShortcutTargetCore.extractRoute(
+            sourceApp = QqSourceApp.QQ,
+            rawExtras = mapOf(
+                ShortcutTargetCore.EXTRA_UIN to "12345678",
+                ShortcutTargetCore.EXTRA_UIN_TYPE to 0,
+                ShortcutTargetCore.EXTRA_PEER_ID to "u_peer_1",
+                ShortcutTargetCore.EXTRA_CHAT_TYPE to 1,
+                ShortcutTargetCore.EXTRA_CHAT_NAME to "小明",
+                "fragment_id" to 1,
+                "unsupported_obj" to Any(),
+                "oversized" to "x".repeat(3000),
+            ),
+            targetClass = QqSourceApp.QQ.launcherClass,
+            action = "com.tencent.mobileqq.action.MAINACTIVITY",
+            fallbackTitle = "小明",
+        )
         assertNotNull(route)
         assertEquals("12345678", route!!.uin)
         assertEquals(0, route.uinType)
         assertEquals("u_peer_1", route.peerId)
+        assertEquals(1, route.extras[ShortcutTargetCore.EXTRA_CHAT_TYPE])
+        assertEquals("小明", route.extras[ShortcutTargetCore.EXTRA_CHAT_NAME])
+        assertEquals(1, route.extras["fragment_id"])
+        assertEquals(true, route.extras[ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT])
+        assertFalse(route.extras.containsKey("unsupported_obj"))
+        assertFalse(route.extras.containsKey("oversized"))
         assertEquals(ShortcutTargetCore.Kind.DIRECT, ShortcutTargetCore.kind(route, true, true))
         assertEquals(ShortcutTargetCore.Kind.TRAMPOLINE, ShortcutTargetCore.kind(route, false, true))
         assertEquals(ShortcutTargetCore.Kind.TRAMPOLINE, ShortcutTargetCore.kind(route, true, false))
 
+        // Legacy v1.0.0 shortcut without ROUTE_VERSION is not restored so v1.0.1 re-learns full extras.
+        val legacyRestored = ShortcutTargetCore.restorableRoute(
+            stableId = "conv_v2_abc",
+            sourceApp = QqSourceApp.QQ,
+            candidates = listOf(
+                ShortcutTargetCore.OwnShortcut(
+                    id = "conv_v2_abc",
+                    componentPackage = QqSourceApp.QQ.packageName,
+                    componentClass = QqSourceApp.QQ.launcherClass,
+                    extras = mapOf(
+                        ShortcutTargetCore.EXTRA_UIN to "12345678",
+                        ShortcutTargetCore.EXTRA_UIN_TYPE to 1,
+                    ),
+                )
+            ),
+        )
+        assertNull(legacyRestored)
+
+        // v1.0.1 shortcut with ROUTE_VERSION restores full NT QQ extras cleanly.
         val restored = ShortcutTargetCore.restorableRoute(
             stableId = "conv_v2_abc",
             sourceApp = QqSourceApp.QQ,
@@ -267,12 +307,23 @@ class QqNotificationParserTest {
                     id = "conv_v2_abc",
                     componentPackage = QqSourceApp.QQ.packageName,
                     componentClass = QqSourceApp.QQ.launcherClass,
-                    uin = "12345678",
-                    uinType = 1,
-                    peerId = null,
+                    action = "com.tencent.mobileqq.action.MAINACTIVITY",
+                    extras = mapOf(
+                        ShortcutTargetCore.EXTRA_UIN to "12345678",
+                        ShortcutTargetCore.EXTRA_UIN_TYPE to 0,
+                        ShortcutTargetCore.EXTRA_PEER_ID to "u_peer_1",
+                        ShortcutTargetCore.EXTRA_CHAT_TYPE to 1,
+                        ShortcutTargetCore.EXTRA_CHAT_NAME to "小明",
+                        ShortcutTargetCore.EXTRA_OPEN_CHAT_FRAGMENT to true,
+                        ShortcutTargetCore.EXTRA_ROUTE_VERSION to ShortcutTargetCore.ROUTE_VERSION,
+                    ),
                 )
             ),
         )
-        assertEquals(LearnedQqRoute(QqSourceApp.QQ, "12345678", 1, null), restored)
+        assertNotNull(restored)
+        assertEquals("12345678", restored!!.uin)
+        assertEquals(1, restored.extras[ShortcutTargetCore.EXTRA_CHAT_TYPE])
+        assertEquals("小明", restored.extras[ShortcutTargetCore.EXTRA_CHAT_NAME])
+        assertFalse(restored.extras.containsKey(ShortcutTargetCore.EXTRA_ROUTE_VERSION))
     }
 }
