@@ -218,7 +218,6 @@ object ConversationShortcuts {
             val id = shortcutId(conv)
             val published = sm.getShortcuts(MATCH_OWN_SHORTCUTS).any { it.id == id }
             if (!published) return false
-            if (Prefs.isBubblePreferTrampoline(context)) return true
             val cached = verbatimRoutes[id] ?: return false
             cached.sourceApp == conv.sourceApp && pushedGenerations[id] == cached.generation
         } catch (_: RuntimeException) {

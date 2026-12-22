@@ -4,21 +4,55 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Original QNE adaptive launcher artwork: clean chat bubble with notification spark. -->
+    <!-- Left and right orange feet -->
+    <path
+        android:fillColor="#FFA812"
+        android:pathData="M42.5,79.5C36.8,79.5 32.5,81.4 32.5,83.6C32.5,85.6 36.8,86.8 43.2,86.4C47.5,86.1 50.8,84.8 51.2,82.6C51.5,80.9 47.6,79.5 42.5,79.5Z" />
+    <path
+        android:fillColor="#FFA812"
+        android:pathData="M65.5,79.5C71.2,79.5 75.5,81.4 75.5,83.6C75.5,85.6 71.2,86.8 64.8,86.4C60.5,86.1 57.2,84.8 56.8,82.6C56.5,80.9 60.4,79.5 65.5,79.5Z" />
+
+    <!-- Penguin dark head, torso, and wings -->
+    <path
+        android:fillColor="#16191D"
+        android:pathData="M54,22C42.2,22 34.8,30.5 34.8,42.2C34.8,44.4 35.1,46.4 35.6,48.2C31.2,52.6 27.6,59.4 26.9,66.2C26.5,69.8 28.5,71.4 30.8,70.2C32.7,69.2 34.3,66.8 35.4,64.2C36.4,73.5 43.8,81.5 54,81.5C64.2,81.5 71.6,73.5 72.6,64.2C73.7,66.8 75.3,69.2 77.2,70.2C79.5,71.4 81.5,69.8 81.1,66.2C80.4,59.4 76.8,52.6 72.4,48.2C72.9,46.4 73.2,44.4 73.2,42.2C73.2,30.5 65.8,22 54,22Z" />
+
+    <!-- White belly -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,28C38.5,28 26,38.8 26,52C26,58.8 29.4,64.9 34.8,69.3L31.5,79.5C31.1,80.7 32.3,81.8 33.4,81.2L44.2,75.4C47.3,76.3 50.6,76.8 54,76.8C69.5,76.8 82,66 82,52.8C82,39.6 69.5,28 54,28Z" />
+        android:pathData="M54,53.2C44.5,53.2 38.8,60.4 38.8,68.8C38.8,75.8 45.2,80.2 54,80.2C62.8,80.2 69.2,75.8 69.2,68.8C69.2,60.4 63.5,53.2 54,53.2Z" />
+
+    <!-- Red scarf band -->
     <path
-        android:fillColor="#12B7F5"
-        android:pathData="M43.5,52m-4.2,0a4.2,4.2 0,1 1,8.4 0a4.2,4.2 0,1 1,-8.4 0" />
+        android:fillColor="#E63229"
+        android:pathData="M35.2,48.8C40.5,53.2 47.0,55.2 54,55.2C61.0,55.2 67.5,53.2 72.8,48.8L73.6,54.2C68.0,58.6 61.3,60.8 54,60.8C46.7,60.8 40.0,58.6 34.4,54.2Z" />
+    <!-- Red scarf tail on left -->
     <path
-        android:fillColor="#12B7F5"
-        android:pathData="M54,52m-4.2,0a4.2,4.2 0,1 1,8.4 0a4.2,4.2 0,1 1,-8.4 0" />
+        android:fillColor="#D3261E"
+        android:pathData="M37.4,54.8L45.2,57.4L44.2,68.6C44.0,70.2 42.6,71.1 41.1,70.6L37.4,69.3C36.0,68.8 35.4,67.3 35.7,65.8Z" />
+
+    <!-- Eyes (white sclera + dark pupils + highlight) -->
     <path
-        android:fillColor="#12B7F5"
-        android:pathData="M64.5,52m-4.2,0a4.2,4.2 0,1 1,8.4 0a4.2,4.2 0,1 1,-8.4 0" />
-    <!-- Small four-point evolution spark at upper right -->
+        android:fillColor="#FFFFFF"
+        android:pathData="M46.5,35.8C44.3,35.8 42.6,38.0 42.6,40.8C42.6,43.5 44.3,45.6 46.5,45.6C48.7,45.6 50.4,43.5 50.4,40.8C50.4,38.0 48.7,35.8 46.5,35.8Z" />
     <path
-        android:fillColor="#E1F5FE"
-        android:pathData="M78,24L80,29L85,31L80,33L78,38L76,33L71,31L76,29Z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M61.5,35.8C59.3,35.8 57.6,38.0 57.6,40.8C57.6,43.5 59.3,45.6 61.5,45.6C63.7,45.6 65.4,43.5 65.4,40.8C65.4,38.0 63.7,35.8 61.5,35.8Z" />
+    <path
+        android:fillColor="#16191D"
+        android:pathData="M47.4,41.0m-2.1,0a2.1,2.1 0,1 1,4.2 0a2.1,2.1 0,1 1,-4.2 0" />
+    <path
+        android:fillColor="#16191D"
+        android:pathData="M60.6,41.0m-2.1,0a2.1,2.1 0,1 1,4.2 0a2.1,2.1 0,1 1,-4.2 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48.2,39.7m-0.7,0a0.7,0.7 0,1 1,1.4 0a0.7,0.7 0,1 1,-1.4 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M61.4,39.7m-0.7,0a0.7,0.7 0,1 1,1.4 0a0.7,0.7 0,1 1,-1.4 0" />
+
+    <!-- Orange beak -->
+    <path
+        android:fillColor="#FFA812"
+        android:pathData="M54,44.4C48.2,44.4 44.2,46.6 44.2,48.6C44.2,50.8 48.6,53.0 54,53.0C59.4,53.0 63.8,50.8 63.8,48.6C63.8,46.6 59.8,44.4 54,44.4Z" />
 </vector>

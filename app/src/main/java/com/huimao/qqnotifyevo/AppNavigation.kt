@@ -19,9 +19,9 @@ enum class SettingsCategory(val title: String) {
     PRIVACY("隐私与本地记录"),
     AI("AI Provider"),
     BACKGROUND("后台可靠性"),
-    BUBBLES("气泡聊天"),
+    BUBBLES("气泡聊天与学习"),
     APPEARANCE("外观"),
-    DIAGNOSTICS("诊断与学习"),
+    DIAGNOSTICS("诊断与监听"),
 }
 
 sealed interface AppRoute

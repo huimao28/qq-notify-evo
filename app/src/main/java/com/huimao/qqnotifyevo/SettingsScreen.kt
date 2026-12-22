@@ -119,7 +119,6 @@ private data class SettingsUiState(
     val androidAutoCompatMode: String,
     val keepAliveEnabled: Boolean,
     val directChatEnabled: Boolean,
-    val bubblePreferTrampoline: Boolean,
     val avatarCacheEnabled: Boolean,
     val avatarCacheSummary: String,
     val circularAvatarEnabled: Boolean,
@@ -145,7 +144,6 @@ private data class SettingsActions(
     val openBatteryOptimization: () -> Unit = {},
     val openAppDetails: () -> Unit = {},
     val setDirectChatEnabled: (Boolean) -> Unit = {},
-    val setBubblePreferTrampoline: (Boolean) -> Unit = {},
     val setAvatarCacheEnabled: (Boolean) -> Unit = {},
     val clearAvatarCache: () -> Unit = {},
     val setCircularAvatarEnabled: (Boolean) -> Unit = {},
@@ -286,7 +284,7 @@ private fun SettingsHomeContent(
                 SettingsHomeEntry(
                     category = SettingsCategory.BUBBLES,
                     title = "气泡聊天与学习",
-                    summary = "气泡内直达 QQ / TIM 会话",
+                    summary = "气泡直达 QQ / TIM 会话与手动学习",
                     icon = Icons.Default.ChatBubble,
                     color = Color(0xFF007B83),
                     keywords = "气泡 聊天 直达 学习",
@@ -301,11 +299,11 @@ private fun SettingsHomeContent(
                 ),
                 SettingsHomeEntry(
                     category = SettingsCategory.DIAGNOSTICS,
-                    title = "诊断与学习",
-                    summary = "诊断、会话学习与监听恢复",
+                    title = "诊断与监听",
+                    summary = "状态自检、监听重绑与脱敏报告",
                     icon = Icons.Default.BugReport,
                     color = Color(0xFF5F6368),
-                    keywords = "诊断 学习 监听",
+                    keywords = "诊断 监听 报告",
                 ),
             )
             val query = searchQuery.trim()
@@ -417,7 +415,6 @@ fun SettingsCategoryScreen(
     var androidAutoCompatMode by remember { mutableStateOf(Prefs.androidAutoCompatMode(context)) }
     var keepAliveEnabled by remember { mutableStateOf(Prefs.isKeepAliveEnabled(context)) }
     var directChatEnabled by remember { mutableStateOf(Prefs.isDirectChatEnabled(context)) }
-    var bubblePreferTrampoline by remember { mutableStateOf(Prefs.isBubblePreferTrampoline(context)) }
     var avatarCacheEnabled by remember { mutableStateOf(Prefs.isAvatarCacheEnabled(context)) }
     var avatarCacheStats by remember { mutableStateOf(AvatarDiskCache.stats(context)) }
     var circularAvatarEnabled by remember { mutableStateOf(Prefs.isCircularAvatarEnabled(context)) }
@@ -478,7 +475,6 @@ fun SettingsCategoryScreen(
         androidAutoCompatMode = androidAutoCompatMode,
         keepAliveEnabled = keepAliveEnabled,
         directChatEnabled = directChatEnabled,
-        bubblePreferTrampoline = bubblePreferTrampoline,
         avatarCacheEnabled = avatarCacheEnabled,
         avatarCacheSummary = "已缓存 ${avatarCacheStats.diskCount} 个头像（约 ${avatarCacheStats.diskBytes / 1024} KB）",
         circularAvatarEnabled = circularAvatarEnabled,
@@ -563,11 +559,6 @@ fun SettingsCategoryScreen(
                 directChatEnabled = false
             }
         },
-        setBubblePreferTrampoline = { prefer ->
-            bubblePreferTrampoline = prefer
-            Prefs.setBubblePreferTrampoline(context, prefer)
-            repostConversations()
-        },
         setAvatarCacheEnabled = {
             avatarCacheEnabled = it
             Prefs.setAvatarCacheEnabled(context, it)
@@ -647,9 +638,9 @@ fun SettingsCategoryScreen(
                 SettingsCategory.PRIVACY -> item(span = { GridItemSpan(maxLineSpan) }) { privacyContent() }
                 SettingsCategory.AI -> item(span = { GridItemSpan(maxLineSpan) }) { aiContent() }
                 SettingsCategory.BACKGROUND -> item(span = { GridItemSpan(maxLineSpan) }) { KeepAliveSection(state, actions) }
-                SettingsCategory.BUBBLES -> item(span = { GridItemSpan(maxLineSpan) }) { DirectChatSection(state, actions) }
+                SettingsCategory.BUBBLES -> item(span = { GridItemSpan(maxLineSpan) }) { DirectChatSection(state, actions, onShowLearningChoices) }
                 SettingsCategory.APPEARANCE -> item(span = { GridItemSpan(maxLineSpan) }) { AppearanceSection(state, actions) { showIconDialog = true } }
-                SettingsCategory.DIAGNOSTICS -> item(span = { GridItemSpan(maxLineSpan) }) { DiagnosticsSection(state, actions, onShowLearningChoices, onOpenDiagnostics) }
+                SettingsCategory.DIAGNOSTICS -> item(span = { GridItemSpan(maxLineSpan) }) { DiagnosticsSection(actions, onOpenDiagnostics) }
             }
         }
     }
@@ -1161,7 +1152,11 @@ private fun KeepAliveSection(state: SettingsUiState, actions: SettingsActions) {
 }
 
 @Composable
-private fun DirectChatSection(state: SettingsUiState, actions: SettingsActions) {
+private fun DirectChatSection(
+    state: SettingsUiState,
+    actions: SettingsActions,
+    onShowLearningChoices: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SettingsMasterSwitchCard(
             title = "气泡内直达聊天",
@@ -1169,14 +1164,38 @@ private fun DirectChatSection(state: SettingsUiState, actions: SettingsActions) 
             checked = state.directChatEnabled,
             onCheckedChange = actions.setDirectChatEnabled,
         )
-        SettingsSwitchTile(
-            title = "兼容模式：通过原通知入口打开",
-            description = "开启后气泡直接转发 QQ / TIM 原始 contentIntent，不依赖重建参数（适合新版 NT QQ 气泡页空白时排查与兼容）",
-            checked = state.bubblePreferTrampoline,
-            shape = settingsGroupItemShape(0, 1),
-            onCheckedChange = actions.setBubblePreferTrampoline,
-        )
-        SettingsFootnote("如在直达模式下出现气泡页空白，可开启上方“兼容模式”，并前往「诊断中心」复制脱敏报告中的「最近学习回调结构（脱敏）」反馈。")
+
+        Column {
+            SettingsGroupHeader("会话学习")
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsActionTile(
+                    title = "手动学习会话（会打开 QQ / TIM）",
+                    summary = state.learningStatus,
+                    leadingIcon = Icons.Default.School,
+                    shape = settingsGroupItemShape(0, 3),
+                    enabled = !state.learningBusy,
+                    onClick = onShowLearningChoices,
+                )
+                SettingsActionTile(
+                    title = "刷新当前通知 / shortcut",
+                    summary = "不打开 QQ / TIM，重新同步快捷方式状态",
+                    leadingIcon = Icons.Default.Refresh,
+                    shape = settingsGroupItemShape(1, 3),
+                    enabled = !state.learningBusy,
+                    onClick = actions.refreshLearning,
+                )
+                SettingsActionTile(
+                    title = "清除学习结果",
+                    summary = "忘记已学习的直达路由记录",
+                    leadingIcon = Icons.Default.DeleteSweep,
+                    iconTint = MaterialTheme.colorScheme.error,
+                    shape = settingsGroupItemShape(2, 3),
+                    onClick = actions.forgetLearning,
+                )
+            }
+        }
+
+        SettingsFootnote("学习得到的直达路由仅驻留进程内存并用于系统 Shortcut；绝不写入日志或诊断报告。系统是否嵌入悬浮气泡窗口由 Android、系统桌面与 QQ / TIM 版本共同决定。")
     }
 }
 
@@ -1249,9 +1268,7 @@ private fun AppearanceSection(
 
 @Composable
 private fun DiagnosticsSection(
-    state: SettingsUiState,
     actions: SettingsActions,
-    onShowLearningChoices: () -> Unit,
     onOpenDiagnostics: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1292,45 +1309,17 @@ private fun DiagnosticsSection(
         }
 
         Column {
-            SettingsGroupHeader("会话学习与监听恢复")
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsActionTile(
-                    title = "手动学习会话（会打开 QQ / TIM）",
-                    summary = state.learningStatus,
-                    leadingIcon = Icons.Default.School,
-                    shape = settingsGroupItemShape(0, 4),
-                    enabled = !state.learningBusy,
-                    onClick = onShowLearningChoices,
-                )
-                SettingsActionTile(
-                    title = "刷新当前通知 / shortcut",
-                    summary = "不打开 QQ / TIM，重新同步快捷方式状态",
-                    leadingIcon = Icons.Default.Refresh,
-                    shape = settingsGroupItemShape(1, 4),
-                    enabled = !state.learningBusy,
-                    onClick = actions.refreshLearning,
-                )
-                SettingsActionTile(
-                    title = "清除学习结果",
-                    summary = "忘记已学习的直达路由记录",
-                    leadingIcon = Icons.Default.DeleteSweep,
-                    iconTint = MaterialTheme.colorScheme.error,
-                    shape = settingsGroupItemShape(2, 4),
-                    onClick = actions.forgetLearning,
-                )
-                SettingsActionTile(
-                    title = "重新绑定监听服务",
-                    summary = "当通知不再触发进化时，请求系统重新连接监听服务",
-                    leadingIcon = Icons.Default.Sync,
-                    shape = settingsGroupItemShape(3, 4),
-                    onClick = actions.rebindListener,
-                )
-            }
+            SettingsGroupHeader("监听恢复")
+            SettingsActionTile(
+                title = "重新绑定监听服务",
+                summary = "当通知不再触发进化时，请求系统重新连接监听服务",
+                leadingIcon = Icons.Default.Sync,
+                shape = settingsGroupItemShape(0, 1),
+                onClick = actions.rebindListener,
+            )
         }
 
-        SettingsFootnote(
-            "学习得到的会话参数仅随系统 Shortcut 保存在本机，用于已启用的气泡直达；绝不写入日志或诊断报告。本应用私有存储只持久保存随机盐与不可逆 HMAC 身份。"
-        )
+        SettingsFootnote("会话学习相关功能已归类至「气泡聊天与学习」。诊断报告不含聊天正文、联系人、QQ 号/群号或凭据；最近事件仅保存在进程内存。")
     }
 }
 

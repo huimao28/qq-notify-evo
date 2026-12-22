@@ -100,7 +100,6 @@ object DiagnosticsPlatform {
             DiagnosticStatus("周期健康任务", if (periodic) "已调度" else "未调度", if (Prefs.isKeepAliveEnabled(app)) periodic else null),
             DiagnosticStatus("系统气泡支持", if (Build.VERSION.SDK_INT >= 30) "支持" else "不支持", Build.VERSION.SDK_INT >= 30),
             DiagnosticStatus("应用级气泡偏好", appBubble),
-            DiagnosticStatus("气泡启动模式", if (Prefs.isBubblePreferTrampoline(app)) "原通知入口跳转" else "直达 Shortcut"),
             DiagnosticStatus("最近学习回调结构（脱敏）", ManualConversationLearning.lastCallbackSchema),
             DiagnosticStatus("渠道 allowBubbles", channelBubble),
             DiagnosticStatus("稳定会话身份", "$stableIdentityCount 个"),
