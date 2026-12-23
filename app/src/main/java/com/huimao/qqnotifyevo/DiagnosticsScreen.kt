@@ -72,8 +72,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.CancellationException
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -89,11 +93,12 @@ fun DiagnosticsRoute(onBack: () -> Unit) {
         connectionMonitor.start(lifecycleOwner)
         onDispose(connectionMonitor::stop)
     }
+    val scope = rememberCoroutineScope()
     var requestId by rememberSaveable { mutableIntStateOf(0) }
     var phase by remember { mutableStateOf<DiagnosticRunState>(DiagnosticRunState.Running(System.currentTimeMillis())) }
     var snapshot by remember { mutableStateOf<DiagnosticSnapshot?>(null) }
     var events by remember { mutableStateOf(emptyList<DiagnosticEvent>()) }
-    var previewReport by rememberSaveable { mutableStateOf(false) }
+    var previewReportText by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun refresh() {
         if (phase is DiagnosticRunState.Running) return
@@ -155,15 +160,39 @@ fun DiagnosticsRoute(onBack: () -> Unit) {
             toast(context, if (count >= 0) "已修复 $count 个当前会话身份；未删除任何渠道" else "修复失败，请稍后重试")
             refresh()
         },
-        onPreview = { previewReport = true },
-        onShare = { DiagnosticsPlatform.shareReport(context).onFailure { toast(context, "报告导出失败") } },
+        onPreview = {
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { DiagnosticsPlatform.report(appContext) } }
+                    .onSuccess { previewReportText = it }
+                    .onFailure { toast(context, "报告生成失败") }
+            }
+        },
+        onShare = {
+            scope.launch {
+                val intentResult = withContext(Dispatchers.IO) {
+                    runCatching { DiagnosticsPlatform.report(appContext) }.fold(
+                        onSuccess = { DiagnosticsPlatform.prepareReportShareIntent(appContext, it) },
+                        onFailure = { Result.failure(it) },
+                    )
+                }
+                intentResult
+                    .mapCatching { context.startActivity(it) }
+                    .onFailure { toast(context, "报告导出失败") }
+            }
+        },
         onCopy = {
-            val report = DiagnosticsPlatform.report(context)
-            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("QNE 脱敏诊断摘要", report))
-            toast(context, "脱敏报告已复制到剪贴板；其他应用可能读取剪贴板")
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { DiagnosticsPlatform.report(appContext) } }
+                    .onSuccess { report ->
+                        context.getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("QNE 脱敏诊断摘要", report))
+                        toast(context, "脱敏报告已复制到剪贴板；其他应用可能读取剪贴板")
+                    }
+                    .onFailure { toast(context, "报告生成失败") }
+            }
         },
     )
-    if (previewReport) ReportPreviewDialog(DiagnosticsPlatform.report(context), onDismiss = { previewReport = false })
+    previewReportText?.let { ReportPreviewDialog(it, onDismiss = { previewReportText = null }) }
 }
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
@@ -363,7 +392,11 @@ private fun detectionSummary(state: DiagnosticRunState, snapshot: DiagnosticSnap
 @Composable private fun ReportPreviewDialog(report: String, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text("脱敏报告预览") },
-    text = { Text(report, style = MaterialTheme.typography.bodySmall) },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(report, style = MaterialTheme.typography.bodySmall)
+        }
+    },
     confirmButton = { TextButton(onDismiss) { Text("关闭") } },
 )
 
