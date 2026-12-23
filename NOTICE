@@ -14,11 +14,22 @@ huimao28 and WeChat Notify Evolution contributors.
 
 Clean-room QQ / TIM notification handling
 -----------------------------------------
-The QQ and TIM notification parser, avatar disk cache, channel mapping, and
-original vector iconography in this repository are independently implemented
-using public Android APIs and public notification formats. No source code or
-artwork from AGPL-licensed QQ-Notify-Evolution or Tencent proprietary APKs is
-copied into this repository.
+The QQ and TIM notification parser, avatar disk cache, and channel mapping in
+this repository are independently implemented using public Android APIs and
+public notification formats. No source code from AGPL-licensed
+QQ-Notify-Evolution is copied into this repository.
+
+Launcher icon exception
+-----------------------
+The bundled `qq_launcher_foreground.webp` launcher artwork, together with its
+adaptive icon presentation, depicts QQ branding. It is not licensed under
+GPL-3.0-only and is not project-owned. QQ/TIM/Tencent names, icons, and
+trademarks are owned by Tencent and/or their respective rights holders. The
+material is included only for compatibility identification; no authorization,
+affiliation, or endorsement is claimed. Recipients must assess and obtain any
+permissions required for their use or redistribution. The GPL terms continue
+to apply to the remainder of the project without expanding to these excluded
+trademark/artwork assets.
 
 See THIRD_PARTY_NOTICES.md for dependencies, research references, and trademark
 boundaries.
