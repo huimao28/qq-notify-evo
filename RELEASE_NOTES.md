@@ -1,3 +1,12 @@
+# v1.0.7
+
+## 包名迁移至 `com.huimaotech.qqnotifyevo`
+
+- **统一应用包名与命名空间**：`applicationId`、`namespace`、Kotlin 包路径及广播 Action 常量全部迁移至 `com.huimaotech.qqnotifyevo`。
+- **升级提示**：由于 Android 包名变更，安装本版本会作为独立应用安装；建议卸载旧包名版本（`com.huimao.qqnotifyevo`）并重新授予通知使用权。
+
+---
+
 # v1.0.6
 
 ## 更换原版 QQ 应用图标

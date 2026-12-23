@@ -1,11 +1,11 @@
-# R8 / ProGuard rules for WeChat Notify Evo.
+# R8 / ProGuard rules for QQ Notify Evo.
 
 # Preserve stack trace line numbers without leaking developer source file paths.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
 # Enums persisted by name or saved via Serializable (rememberSaveable) across upgrades.
--keep enum com.huimao.wechatnotifyevo.** {
+-keep enum com.huimaotech.qqnotifyevo.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
     <fields>;

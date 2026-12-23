@@ -25,15 +25,15 @@ val releaseKeystoreType: String? = releaseKeystoreFile?.takeIf { it.exists() }?.
 }
 
 android {
-    namespace = "com.huimao.qqnotifyevo"
+    namespace = "com.huimaotech.qqnotifyevo"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.huimao.qqnotifyevo"
+        applicationId = "com.huimaotech.qqnotifyevo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
     }
 
     signingConfigs {
