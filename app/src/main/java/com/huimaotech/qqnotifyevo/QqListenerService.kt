@@ -503,6 +503,7 @@ class QqListenerService : NotificationListenerService() {
         )
         InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.EVOLVED_POSTED)
         HistoryRecorder.recordEvolved(this, conv)
+        AppTelemetry.trackNotificationProcessed(this)
         refreshSummaries(this)
         ManualConversationLearning.considerAutomatic(this, conv)
     }
