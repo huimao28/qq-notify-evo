@@ -426,12 +426,13 @@ class QqListenerService : NotificationListenerService() {
             conversationKey = resolved.conversationKey,
             currentUserId = sourceUserId,
         )
-        conv.type = resolved.type
+        val effectiveType = QqNotificationIdPolicy.mergeConversationType(conv.type, resolved.type)
+        conv.type = effectiveType
         conv.isSpecial = resolved.isSpecial
         conv.title = resolved.displayTitle
         conv.replaceSnapshot(sbn.key, sbn.postTime, n.contentIntent, n.shortcutId)
         conv.directChatEligible = Prefs.isDirectChatEnabled(this) &&
-            (resolved.type == ConversationType.DIRECT || resolved.type == ConversationType.GROUP)
+            (effectiveType == ConversationType.DIRECT || effectiveType == ConversationType.GROUP)
         InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.BUBBLE_ELIGIBILITY)
 
         val identityResolution = ConversationIdentityStore.resolve(
@@ -439,7 +440,7 @@ class QqListenerService : NotificationListenerService() {
             nid = conv.nid,
             sourceUserId = conv.sourceUserId,
             sourceApp = sourceApp,
-            type = resolved.type,
+            type = effectiveType,
             conversationKey = resolved.conversationKey,
             sourceIdentity = conv.sourceIdentity,
         )
@@ -448,15 +449,16 @@ class QqListenerService : NotificationListenerService() {
         conv.smallIcon = n.smallIcon
 
         val circular = Prefs.isCircularAvatarEnabled(this)
+        val avatarScope = QqNotificationIdPolicy.identityScope(effectiveType)
         val rawLargeIcon = n.getLargeIcon()
         if (rawLargeIcon != null && !resolved.mergedMultiContact) {
-            AvatarDiskCache.putIcon(this, sourceApp, resolved.type.name, resolved.conversationKey, rawLargeIcon)
-            if (resolved.type == ConversationType.DIRECT) {
+            AvatarDiskCache.putIcon(this, sourceApp, avatarScope, resolved.conversationKey, rawLargeIcon)
+            if (effectiveType == ConversationType.DIRECT) {
                 AvatarDiskCache.putIcon(this, sourceApp, "sender", resolved.senderName, rawLargeIcon)
             }
             conv.updateLargeIcon(this, rawLargeIcon, circular)
         } else {
-            val cached = AvatarDiskCache.getIcon(this, sourceApp, resolved.type.name, resolved.conversationKey)
+            val cached = AvatarDiskCache.getIcon(this, sourceApp, avatarScope, resolved.conversationKey)
             if (cached != null) {
                 conv.updateLargeIcon(this, cached, circular)
             } else if (rawLargeIcon != null && conv.originalLargeIcon == null) {

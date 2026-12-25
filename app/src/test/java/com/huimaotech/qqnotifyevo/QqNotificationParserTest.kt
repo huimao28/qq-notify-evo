@@ -201,15 +201,39 @@ class QqNotificationParserTest {
     }
 
     @Test
-    fun notificationIdIsDeterministicAndScopedBySourceApp() {
-        val qqId = QqNotificationIdPolicy.notificationId(QqSourceApp.QQ, ConversationType.DIRECT, "Alice")
-        val qqId2 = QqNotificationIdPolicy.notificationId(QqSourceApp.QQ, ConversationType.DIRECT, "Alice")
-        val timId = QqNotificationIdPolicy.notificationId(QqSourceApp.TIM, ConversationType.DIRECT, "Alice")
-        val groupId = QqNotificationIdPolicy.notificationId(QqSourceApp.QQ, ConversationType.GROUP, "Alice")
-        assertEquals(qqId, qqId2)
-        assertNotEquals(qqId, timId)
-        assertNotEquals(qqId, groupId)
-        assertTrue(qqId >= 20_000)
+    fun notificationIdIsDeterministicAndSharesChatScopeAcrossDirectAndGroup() {
+        val qqDirect = QqNotificationIdPolicy.notificationId(QqSourceApp.QQ, ConversationType.DIRECT, "Rare计划交流群6群")
+        val qqDirect2 = QqNotificationIdPolicy.notificationId(QqSourceApp.QQ, ConversationType.DIRECT, "Rare计划交流群6群")
+        val qqGroup = QqNotificationIdPolicy.notificationId(QqSourceApp.QQ, ConversationType.GROUP, "Rare计划交流群6群")
+        val timGroup = QqNotificationIdPolicy.notificationId(QqSourceApp.TIM, ConversationType.GROUP, "Rare计划交流群6群")
+        val qzoneId = QqNotificationIdPolicy.notificationId(QqSourceApp.QQ, ConversationType.QZONE, "Rare计划交流群6群")
+        val bindingId = QqNotificationIdPolicy.notificationId(QqSourceApp.QQ, ConversationType.BINDING, "Rare计划交流群6群")
+        assertEquals(qqDirect, qqDirect2)
+        assertEquals(qqDirect, qqGroup)
+        assertNotEquals(qqGroup, timGroup)
+        assertNotEquals(qqGroup, qzoneId)
+        assertNotEquals(qqGroup, bindingId)
+        assertTrue(qqDirect >= 20_000)
+    }
+
+    @Test
+    fun mergeConversationTypePromotesDirectToGroupAndKeepsGroupSticky() {
+        assertEquals(
+            ConversationType.DIRECT,
+            QqNotificationIdPolicy.mergeConversationType(ConversationType.UNKNOWN, ConversationType.DIRECT),
+        )
+        assertEquals(
+            ConversationType.GROUP,
+            QqNotificationIdPolicy.mergeConversationType(ConversationType.DIRECT, ConversationType.GROUP),
+        )
+        assertEquals(
+            ConversationType.GROUP,
+            QqNotificationIdPolicy.mergeConversationType(ConversationType.GROUP, ConversationType.DIRECT),
+        )
+        assertEquals(
+            ConversationType.QZONE,
+            QqNotificationIdPolicy.mergeConversationType(ConversationType.UNKNOWN, ConversationType.QZONE),
+        )
     }
 
     @Test

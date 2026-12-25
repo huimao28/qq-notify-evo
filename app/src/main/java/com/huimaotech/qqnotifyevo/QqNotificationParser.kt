@@ -461,9 +461,31 @@ object QqNotificationIdPolicy {
     private const val MIN_ID = 20_000
     private const val SPAN = 700_000_000
 
+    /**
+     * DIRECT and GROUP share one chat scope so group system/recall notices without
+     * a "sender: body" prefix map to the same notification ID, identity binding,
+     * and avatar cache entry as normal messages from the same group.
+     */
+    fun identityScope(type: ConversationType): String = when (type) {
+        ConversationType.DIRECT, ConversationType.GROUP -> "CHAT"
+        else -> type.name
+    }
+
+    /**
+     * Once a conversation has been identified as GROUP, a subsequent system/recall
+     * notification parsed as DIRECT must keep the conversation as GROUP rather than
+     * demoting it back to a private chat.
+     */
+    fun mergeConversationType(existing: ConversationType, incoming: ConversationType): ConversationType =
+        if (existing == ConversationType.GROUP && incoming == ConversationType.DIRECT) {
+            ConversationType.GROUP
+        } else {
+            incoming
+        }
+
     fun notificationId(sourceApp: QqSourceApp, type: ConversationType, conversationKey: String): Int {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("${sourceApp.wireName}|${type.name}|$conversationKey".toByteArray(StandardCharsets.UTF_8))
+            .digest("${sourceApp.wireName}|${identityScope(type)}|$conversationKey".toByteArray(StandardCharsets.UTF_8))
         val raw = ((digest[0].toInt() and 0x7F) shl 24) or
             ((digest[1].toInt() and 0xFF) shl 16) or
             ((digest[2].toInt() and 0xFF) shl 8) or

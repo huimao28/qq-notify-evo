@@ -42,7 +42,7 @@ object ConversationIdentityStore {
         sourceIdentity: String?,
     ): Resolution {
         val salt = salt(context)
-        val scopedKey = "${sourceApp.wireName}|${type.name}|$conversationKey"
+        val scopedKey = "${sourceApp.wireName}|${QqNotificationIdPolicy.identityScope(type)}|$conversationKey"
         val identityProof = ConversationIdentityCore.proof(salt, "source", sourceIdentity ?: scopedKey)
         val titleProof = ConversationIdentityCore.proof(
             salt, "title-source", "$scopedKey|${sourceIdentity.orEmpty()}"
@@ -72,7 +72,7 @@ object ConversationIdentityStore {
             salt, context.packageName, conv.sourceUserId, route.stableIdentityKey
         )
         val proof = "route:" + ConversationIdentityCore.proof(salt, "route", route.stableIdentityKey)
-        val scopedKey = "${conv.sourceApp.wireName}|${conv.type.name}|${conv.conversationKey}"
+        val scopedKey = "${conv.sourceApp.wireName}|${QqNotificationIdPolicy.identityScope(conv.type)}|${conv.conversationKey}"
         val titleProof = ConversationIdentityCore.proof(
             salt, "title-source", "$scopedKey|${conv.sourceIdentity.orEmpty()}"
         )
