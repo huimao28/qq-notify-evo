@@ -90,6 +90,6 @@ class EvolutionActionReceiver : BroadcastReceiver() {
         val nid = conv.nid
         ConversationShortcuts.remove(context, nid, conv.sourceUserId)
         ConversationStore.remove(nid, conv.sourceUserId)
-        QqListenerService.refreshSummaries(context)
+        QqListenerService.refreshSummaries(context, excludeIds = setOf(nid))
     }
 }

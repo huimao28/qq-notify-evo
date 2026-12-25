@@ -181,4 +181,10 @@ object ShortcutTargetCore {
         is String -> value.toIntOrNull()
         else -> null
     }
+
+    fun labelsMatch(
+        existingShortLabel: String?,
+        existingLongLabel: String?,
+        expectedTitle: String,
+    ): Boolean = existingShortLabel == expectedTitle && existingLongLabel == expectedTitle
 }
