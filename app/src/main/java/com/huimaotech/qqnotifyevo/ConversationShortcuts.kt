@@ -94,7 +94,11 @@ object ConversationShortcuts {
     internal fun putLearnedIntent(stableId: String, sourceApp: QqSourceApp, validatedIntent: Intent) {
         if (stableId.isBlank()) return
         val gen = synchronized(this) { ++generationCounter }
-        verbatimRoutes[stableId] = CachedVerbatimRoute(sourceApp, Intent(validatedIntent), gen)
+        val stamped = Intent(validatedIntent).putExtra(
+            ShortcutTargetCore.EXTRA_ROUTE_VERSION,
+            ShortcutTargetCore.ROUTE_VERSION,
+        )
+        verbatimRoutes[stableId] = CachedVerbatimRoute(sourceApp, stamped, gen)
     }
 
     internal fun getLearnedIntent(context: Context, conv: Conversation): Intent? {
@@ -104,8 +108,73 @@ object ConversationShortcuts {
         return validateAndCopyCallbackIntent(context, cached.intent, conv.sourceApp)
     }
 
-    internal fun hasLearnedDirectRoute(context: Context, conv: Conversation): Boolean =
-        getLearnedIntent(context, conv) != null
+    /**
+     * Restores a previously published direct QQ/TIM shortcut from ShortcutManager into process
+     * memory so restarts, upgrades, and notification dismissals never clobber the direct route
+     * or re-trigger automatic PendingIntent.send() learning.
+     */
+    internal fun restoreLearnedRoute(
+        context: Context,
+        sm: ShortcutManager,
+        conv: Conversation,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || conv.conversationStableId.isBlank()) {
+            return false
+        }
+        val id = shortcutId(conv)
+        val alreadyCached = verbatimRoutes[id]?.sourceApp == conv.sourceApp
+        if (alreadyCached && conv.learnedRoute != null) {
+            conv.autoLearningConsidered = true
+            return true
+        }
+        val existing = try {
+            sm.getShortcuts(MATCH_OWN_SHORTCUTS).firstOrNull { it.id == id }
+        } catch (_: RuntimeException) {
+            null
+        } ?: return false
+        val shortcutIntent = existing.intent ?: return false
+        val validated = validateAndCopyCallbackIntent(context, shortcutIntent, conv.sourceApp)
+            ?: return false
+        if (!alreadyCached) {
+            val gen = synchronized(this) { ++generationCounter }
+            verbatimRoutes[id] = CachedVerbatimRoute(conv.sourceApp, Intent(validated), gen)
+            pushedGenerations[id] = gen
+        }
+        if (conv.learnedRoute == null) {
+            val extras = extractPrimitiveExtras(validated.extras)
+            val ownShortcut = ShortcutTargetCore.OwnShortcut(
+                id = existing.id,
+                componentPackage = validated.component?.packageName,
+                componentClass = validated.component?.className,
+                action = validated.action,
+                dataUri = validated.dataString,
+                extras = extras,
+            )
+            conv.learnedRoute = ShortcutTargetCore.restorableRoute(id, conv.sourceApp, listOf(ownShortcut))
+                ?: ShortcutTargetCore.extractRoute(
+                    sourceApp = conv.sourceApp,
+                    rawExtras = extras.filterKeys { it != ShortcutTargetCore.EXTRA_ROUTE_VERSION },
+                    targetClass = validated.component?.className,
+                    action = validated.action,
+                    dataUri = validated.dataString,
+                    fallbackTitle = conv.title,
+                )
+        }
+        conv.autoLearningConsidered = true
+        conv.learningStatus = "已从本机系统 Shortcut 恢复直达会话"
+        return true
+    }
+
+    internal fun hasLearnedDirectRoute(context: Context, conv: Conversation): Boolean {
+        if (getLearnedIntent(context, conv) != null) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && conv.conversationStableId.isNotBlank()) {
+            val sm = context.getSystemService(ShortcutManager::class.java)
+            if (sm != null && restoreLearnedRoute(context, sm, conv)) {
+                return true
+            }
+        }
+        return conv.learnedRoute != null
+    }
 
     internal fun clearLearnedIntents() {
         verbatimRoutes.clear()
@@ -181,11 +250,17 @@ object ConversationShortcuts {
         return "comp=$comp action=$action hasData=$hasData flags=$flags extras=[${fields.joinToString(", ")}]"
     }
 
-    private fun targetIntent(context: Context, conv: Conversation): Intent? {
+    private fun targetIntent(
+        context: Context,
+        conv: Conversation,
+        sm: ShortcutManager? = null,
+    ): Intent? {
         if (!CurrentUserScope.accepts(conv) || conv.contentIntent == null) return null
         val directEnabled = Prefs.isLauncherControlEnabled(context) && Prefs.isDirectChatEnabled(context)
         if (directEnabled) {
+            sm?.let { restoreLearnedRoute(context, it, conv) }
             getLearnedIntent(context, conv)?.let { return it }
+            conv.learnedRoute?.let { route -> directIntent(context, route)?.let { return it } }
         }
         return trampolineIntent(context, conv)
     }
@@ -218,6 +293,9 @@ object ConversationShortcuts {
             val id = shortcutId(conv)
             val published = sm.getShortcuts(MATCH_OWN_SHORTCUTS).any { it.id == id }
             if (!published) return false
+            if (verbatimRoutes[id]?.sourceApp != conv.sourceApp) {
+                restoreLearnedRoute(context, sm, conv)
+            }
             val cached = verbatimRoutes[id] ?: return false
             cached.sourceApp == conv.sourceApp && pushedGenerations[id] == cached.generation
         } catch (_: RuntimeException) {
@@ -234,7 +312,7 @@ object ConversationShortcuts {
                 conv.shortcutPushed = false
                 return false
             }
-            val launch = targetIntent(context, conv) ?: return false
+            val launch = targetIntent(context, conv, sm) ?: return false
             val cached = verbatimRoutes[id]?.takeIf { it.sourceApp == conv.sourceApp }
             val existing = sm.getShortcuts(MATCH_OWN_SHORTCUTS).firstOrNull { it.id == id }
             val targetCurrent = if (cached != null && Prefs.isLauncherControlEnabled(context)) {
