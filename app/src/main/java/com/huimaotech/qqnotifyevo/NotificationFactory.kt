@@ -401,10 +401,30 @@ object NotificationFactory {
         }
     }
 
-    fun buildSummaryNotification(
+    sealed class SummarySyncPlan {
+        data class Post(val notification: Notification) : SummarySyncPlan()
+        data object Cancel : SummarySyncPlan()
+        data object NoChange : SummarySyncPlan()
+    }
+
+    private fun summaryChannelId(context: Context): String {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return CHANNEL_FRIEND
+        val preferred = nm.getNotificationChannel(CHANNEL_FRIEND)
+        if (preferred != null && preferred.importance != NotificationManager.IMPORTANCE_NONE) {
+            return CHANNEL_FRIEND
+        }
+        return QqChannelPolicy.ALL_PARENT_CHANNELS.firstOrNull { id ->
+            val ch = nm.getNotificationChannel(id)
+            ch != null && ch.importance != NotificationManager.IMPORTANCE_NONE
+        } ?: CHANNEL_FRIEND
+    }
+
+    fun planSummarySync(
         context: Context,
         excludeIds: Set<Int> = emptySet(),
-    ): Notification? {
+        freshlyPostedIds: Set<Int> = emptySet(),
+        onlyIfChanged: Boolean = false,
+    ): SummarySyncPlan {
         val nm = context.getSystemService(NotificationManager::class.java)
         val activeShade = runCatching { nm?.activeNotifications?.toList().orEmpty() }
             .getOrDefault(emptyList())
@@ -430,17 +450,27 @@ object NotificationFactory {
             conversations = ConversationStore.allForUser(CurrentUserScope.id()),
             activeShade = activeShade,
             ignoredIds = QqListenerService.nonConversationNotificationIds() + excludeIds,
+            freshlyPostedIds = freshlyPostedIds,
         )
         val policy = UnifiedConversationFoldingPolicy.evaluate(merged)
-        if (!policy.showSummary) return null
         val summaryText = "${policy.totalCount} 个会话有新消息"
+        if (onlyIfChanged && !UnifiedConversationFoldingPolicy.shouldUpdateSummary(
+                activeShade = activeShade,
+                result = policy,
+                summaryText = summaryText,
+                summaryId = SUMMARY_ID_UNIFIED,
+            )
+        ) {
+            return SummarySyncPlan.NoChange
+        }
+        if (!policy.showSummary) return SummarySyncPlan.Cancel
         val latestTimestamp = policy.entries.firstOrNull()?.lastTimestamp ?: System.currentTimeMillis()
         val style = Notification.InboxStyle().setBigContentTitle("QQ通知进化")
         policy.entries.forEach { entry ->
             style.addLine("${entry.title}：${entry.lastMessage}")
         }
         style.setSummaryText(summaryText)
-        return Notification.Builder(context, CHANNEL_FRIEND)
+        val notification = Notification.Builder(context, summaryChannelId(context))
             .setSmallIcon(smallIcon(context, null))
             .setColor(QqSourceApp.QQ.brandColorArgb)
             .setContentTitle("QQ通知进化")
@@ -456,5 +486,15 @@ object NotificationFactory {
             .setStyle(style)
             .setOnlyAlertOnce(true)
             .build()
+        return SummarySyncPlan.Post(notification)
+    }
+
+    fun buildSummaryNotification(
+        context: Context,
+        excludeIds: Set<Int> = emptySet(),
+        freshlyPostedIds: Set<Int> = emptySet(),
+    ): Notification? = when (val plan = planSummarySync(context, excludeIds, freshlyPostedIds)) {
+        is SummarySyncPlan.Post -> plan.notification
+        SummarySyncPlan.Cancel, SummarySyncPlan.NoChange -> null
     }
 }
