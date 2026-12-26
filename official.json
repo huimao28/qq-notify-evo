@@ -1,20 +1,20 @@
 {
-  "tag_name": "v1.0.12",
-  "name": "QQ通知进化 v1.0.12",
-  "body": "# v1.0.12\n\n## 修复收到消息偶发自动跳进QQ / TIM对话\n\n- **补齐系统 Shortcut 持久化路由恢复**：在发布与判断直达路由前自动从系统 `ShortcutManager` 恢复已学习会话（兼容旧版已发布的直达 Shortcut），解决进程重启、覆盖更新或划掉通知后再来消息时直达路由丢失、被覆盖回跳板并重新触发自动学习的问题。\n- **自动学习失败不再反复重试**：对已实际发出原通知回调请求的会话增加进程级去重；遇到超时、回调无可用直达入口或发送失败时，本进程内停止自动重试（即使通知被划掉重建），彻底避免反复自动跳进QQ / TIM对话；仍可在「气泡聊天与学习」中手动学习或清除后重学。\n",
-  "html_url": "https://github.com/huimao28/qq-notify-evo/releases/tag/v1.0.12",
+  "tag_name": "v1.0.13",
+  "name": "QQ通知进化 v1.0.13",
+  "body": "# v1.0.13\n\n## 修复 2 个及以上会话在通知栏偶发不折叠\n\n- **消除异步状态竞态与自动折叠自愈**：解决会话刚收到新消息重新发布时，系统 `activeNotifications` 短暂残留旧气泡隐藏状态（`isBubbleSuppressed`）导致误取消折叠摘要的问题；在本应用通知落地及气泡收起回到通知栏后自动按需补发/更新折叠摘要。\n- **同步清理已消费会话与摘要渠道兜底**：点击或移除进化通知时同步清理内存活跃会话记录，清空时基于最新通知栏快照统一刷新摘要；当默认摘要渠道被系统禁用时自动回退到可用渠道，避免整组通知失去折叠摘要。\n",
+  "html_url": "https://github.com/huimao28/qq-notify-evo/releases/tag/v1.0.13",
   "prerelease": false,
-  "created_at": "2026-12-25T18:57:57Z",
+  "created_at": "2026-12-26T16:40:16Z",
   "assets": [
     {
-      "browser_download_url": "https://github.com/huimao28/qq-notify-evo/releases/download/v1.0.12/app-release.apk",
+      "browser_download_url": "https://github.com/huimao28/qq-notify-evo/releases/download/v1.0.13/app-release.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-25T19:03:14Z",
-      "id": 942260122,
+      "created_at": "2026-12-26T16:44:21Z",
+      "id": 947501828,
       "name": "app-release.apk",
-      "size": 2476486,
+      "size": 2476482,
       "state": "uploaded",
-      "url": "https://api.github.com/repos/huimao28/qq-notify-evo/releases/assets/942260122"
+      "url": "https://api.github.com/repos/huimao28/qq-notify-evo/releases/assets/947501828"
     }
   ]
 }
