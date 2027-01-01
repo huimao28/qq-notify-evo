@@ -11,6 +11,7 @@ import android.content.SharedPreferences
 object Prefs {
     private const val FILE = "qq_notify_evo"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_DYNAMIC_COLOR = "dynamic_color_enabled"
     private const val KEY_QQ_ENABLED = "qq_enabled"
     private const val KEY_TIM_ENABLED = "tim_enabled"
     private const val KEY_GROUP = "group_enabled"
@@ -47,6 +48,12 @@ object Prefs {
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, true)
     fun setEnabled(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, value).apply()
+    }
+
+    /** Monet dynamic color, off by default (brand palette + gradient). */
+    fun isDynamicColorEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_DYNAMIC_COLOR, false)
+    fun setDynamicColorEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DYNAMIC_COLOR, value).apply()
     }
 
     fun isSourceEnabled(context: Context, sourceApp: QqSourceApp): Boolean = when (sourceApp) {
